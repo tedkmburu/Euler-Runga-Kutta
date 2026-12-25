@@ -1,0 +1,92 @@
+* {box-sizing:border-box}
+:root {--ink:#292141;--paper:#fffdf5;--gold:#ffda58}
+body {
+  color:var(--ink); margin:0; height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr);
+  background:var(--paper);
+  font:16px/1.35 "Trebuchet MS",Arial,sans-serif;
+}
+header,.controls,.audio,h2,.stats,.method {display:flex;align-items:center;gap:12px}
+header,.stats {justify-content:space-between}
+header {padding:12px 22px 15px;border-bottom:3px solid}
+.brand {display:flex;align-items:center;gap:20px;font-weight:bold;color:#63567e}
+#fullscreen {font-size:22px;line-height:1;padding:8px 11px}
+#panel {display:none}
+h1,h2 {margin:0}
+canvas {display:block; image-rendering:pixelated}
+#logo {width:min(286px,43vw)}
+main {display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,24vw,410px);grid-template-rows:minmax(0,1fr);position:relative}
+.cabinet {display:grid;grid-template-rows:minmax(0,1fr) auto}
+aside {border-left:3px solid;overflow:auto;overscroll-behavior:contain;background:var(--paper)}
+.board {border-top:3px solid}
+button {
+  border:3px solid var(--ink);background:var(--paper);
+  font: bold 15px "Trebuchet MS",Arial,sans-serif; color:inherit; padding:10px 15px;
+  border-radius:9px;box-shadow:2px 3px var(--ink);cursor:pointer;touch-action:manipulation
+}
+button:hover:enabled {filter:brightness(1.06)}
+button:active:enabled {transform:translate(2px,3px);box-shadow:none}
+button:disabled {opacity:.5;cursor:default}
+[aria-pressed=true] {background:#a5f2cf}
+[aria-pressed=false] {text-decoration:line-through}
+#stage {position:relative;container-type:size;overflow:hidden;touch-action:none;cursor:pointer;user-select:none}
+#sky {width:100%;height:100%;position:absolute;inset:0}
+#prompt {position:absolute;top:48%;left:50%;transform:translate(-50%,-50%);width:min(45%,70cqh,480px);text-align:center}
+#banner {width:100%}
+#message {display:block;margin:4% -5%;font-size:clamp(12px,1.4vw,18px);text-shadow:0 1px white}
+#start {background:var(--gold);font-size:clamp(14px,1.6vw,21px);padding:4% 8%;box-shadow:inset 0 -4px #ffab39,3px 4px var(--ink)}
+.controls {border-top:3px solid; padding:16px 20px 19px;justify-content:center}
+.controls button {flex:1;max-width:270px;padding:10px 3px}
+#flap {background:var(--gold)}
+kbd {font:bold 13px monospace;border:1.5px solid;border-bottom-width:3px;border-radius:4px;padding:1px 5px;margin:0 4px;background:#fff9}
+aside section {padding:17px 20px}
+h2 {font-size:21px;letter-spacing:-.6px;gap:10px;margin-bottom:14px}
+svg {width:25px;stroke:#7652cf;stroke-width:3;fill:none}
+.method {margin:12px 0;line-height:1.25;gap:9px}
+small,.stats,details {font-size:13px;color:#625b78}
+small {display:block}
+output,.stats b,.row {font:bold 15px monospace;color:var(--ink)}
+output {margin-left:auto;font-size:20px}
+#plot {width:100%;background:#f1eeff;border:2px solid;border-radius:8px;image-rendering:auto}
+.stats {margin:7px 0 12px}
+summary {cursor:pointer;color:#6040ab;font-weight:bold}
+details[open] summary {margin-bottom:8px}
+.row {display:grid;grid-template-columns:repeat(4,1fr);text-align:right;padding:5px 6px}
+.row :first-child {text-align:left}
+.labels {text-transform:uppercase;font-size:12px;letter-spacing:1px;border-bottom:2px solid #d9d3e5;color:#625b78}
+#runs {min-height:68px}
+#runs p {text-align:center;font-size:14px;color:#625b78;padding:14px 0;margin:0}
+.new {background:#fff0ae}
+#storage {text-align:center;border-top:1px solid #d9d3e5;padding-top:9px}
+@container (aspect-ratio < 6/5) {
+  #prompt {width:57%;left:59%}
+  #message {font-size:clamp(12px,3.3cqw,18px)}
+}
+@media(max-width:900px),(max-height:500px){
+  main {grid-template-columns:1fr}
+  #panel {display:block}
+  aside {position:absolute;inset:0 0 0 auto;width:min(100%,360px);display:none}
+  aside.open {display:block}
+  header {padding:8px 12px 11px}
+  .brand {flex-direction:column;gap:2px;align-items:start;font-size:12px}
+  #logo {width:min(200px,32vw)}
+  .controls,.audio {gap:6px}
+  .controls {padding:9px 7px 12px}
+  button {font-size:12px;padding:7px 5px;border-width:2px}
+  #fullscreen {padding:4px;font-size:20px}
+  kbd {display:none}
+}
+@media(max-width:520px) {
+  header {gap:4px;padding-inline:6px}
+  .brand {font-size:10px}
+  .audio {gap:4px}
+  button {padding-inline:3px}
+  .audio span {display:none}
+  #music,#sound {width:34px;padding:4px;font-size:18px}
+}
+@media(max-height:500px) {
+  .brand {flex-direction:row;gap:10px;align-items:center}
+  #logo {width:135px}
+  .controls button {padding:5px}
+  #message {margin:2% -10%;font-size:12px}
+  #start {padding:5px;font-size:13px}
+}

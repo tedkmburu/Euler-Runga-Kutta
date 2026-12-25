@@ -1,18 +1,64 @@
-<!DOCTYPE html>
-<html lang="en" dir="ltr">
-     <head>
-          <title>Flappy Bird</title>
-          <style>
-               canvas
-               {
-                    position: fixed;
-                    top: 0;
-                    left: 0;
-               }
-          </style>
-     </head>
-     <body>
-     </body>
-     <script src="p5.min.js"></script>
-     <script src="game.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flap Lab · Euler vs RK4</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><h1><canvas id="logo" width="286" height="46" aria-label="Flap Lab">Flap Lab</canvas></h1><span>created by: Ted Mburu</span></div>
+  <div class="audio">
+    <button id="music" aria-label="Music" aria-pressed="false" title="Toggle music">♫<span> Music</span></button>
+    <button id="sound" aria-label="Sound" aria-pressed="true" title="Toggle sound effects">♪<span> Sound</span></button>
+    <button id="panel" aria-expanded="false" aria-controls="stats">Stats</button>
+    <button id="fullscreen" title="Enter full screen" aria-label="Enter full screen" hidden>⛶</button>
+  </div>
+</header>
+<main>
+  <section class="cabinet">
+    <div id="stage">
+      <canvas id="sky" width="800" height="540" aria-label="Flight course. Tap or press Space to flap both birds."></canvas>
+      <div id="prompt" aria-live="polite">
+        <canvas id="banner" width="360" height="56"></canvas>
+        <strong id="message"></strong>
+        <button id="start">▶ Start flight</button>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="flap"><kbd>Space</kbd> Flap</button>
+      <button id="pause" disabled>Ⅱ Pause <kbd>P</kbd></button>
+      <button id="restart">↻ Restart <kbd>R</kbd></button>
+    </div>
+  </section>
+  <aside id="stats">
+    <section>
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2v19h20M5 15l5-7 5 5 7-10"/></svg>Flight comparison</h2>
+      <small>Each bird earns 1 point per gate.</small>
+      <div class="method"><canvas width="44" height="36" id="yellow"></canvas>
+        <div><b>Euler</b><small>Uses the slope at the start.</small></div><output id="eScore">0</output></div>
+      <div class="method"><canvas width="44" height="36" id="pink"></canvas>
+        <div><b>Runge–Kutta (RK4)</b><small>Blends four slope estimates.</small></div><output id="rScore">0</output></div>
+      <canvas id="plot" width="600" height="160" aria-label="Vertical paths over time"></canvas>
+      <div class="stats"><span id="period">Sample flap</span><b id="gap"></b></div>
+      <details>
+        <summary>Why do they drift apart?</summary>
+        Both birds start together. Each flap resets their upward speed. Every 1/30 s they solve the same motion equations, y′ = v and v′ = 840 px/s², with down positive.
+        Euler misses half a step of gravity’s effect on position. RK4 is exact under constant gravity. Euler flies 14 px higher each second. The chart freezes when the first bird crashes.
+      </details>
+    </section>
+    <section class="board">
+      <h2><canvas width="28" height="26" id="cup"></canvas>Leaderboard</h2>
+      <div class="row labels"><span>Run</span><span>Euler</span><span>RK4</span><span>Total</span></div>
+      <div id="runs"></div>
+      <small id="storage">Top 5 on this device</small>
+    </section>
+  </aside>
+</main>
+<audio id="track" loop preload="none" src="happynes.mp3"></audio>
+<script src="physics.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
 </html>

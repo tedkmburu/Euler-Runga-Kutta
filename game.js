@@ -1,435 +1,320 @@
-let bird, bird2; 
+const el = id => document.getElementById(id);
+const context = id => el(id).getContext('2d');
+const sky = context('sky');
+const {dt, impulse, euler, rk4, collision} = Flight;
+const {bird, title, trophy, box, gold, rose, ink} = Art;
+const playerX = 154;
+const storageKey = 'flap-lab-v1';
+const track = el('track');
+track.volume = .25;
+let audio, music = false, sound = true;
+let state, players, gates, distance, speed, elapsed, historyPoints, sparks;
+let lastTime, accumulated, endedAt, ranking = [], run = 0;
 
-let gravity = 0.01
+title(context('logo'),'FLAP',5,gold,61);
+title(context('logo'),'LAB',5,rose,180);
+bird(context('logo'),258,26,2,false,true);
+bird(context('yellow'),21,19,2,false,false);
+bird(context('pink'),21,19,2,true,true);
+trophy(context('cup'),0,1,2);
 
-let cameraVel = -2
+function sessionOnly() {
+  el('storage').textContent = 'Storage unavailable · scores for this page only';
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (saved && Number.isSafeInteger(saved.run) && Array.isArray(saved.ranking)) {
+    ranking = saved.ranking.filter(row => row && ['run','e','r'].every(k =>
+      Number.isSafeInteger(row[k]) && row[k]>=0)).slice(0,5);
+    run = saved.run;
+  }
+} catch { sessionOnly(); }
 
-let score = 0;
-
-let pillars = []
-
-let pillarDimentions = {width: 110, spaceBetweenTwoPillars: 230, color: "#8EC44E"}
-
-let flappyFont; 
-let music;
-
-function preload() 
-{
-    flappyFont = loadFont('flappyBird.ttf');
-    soundFormats('mp3');
-    music = loadSound("happynes.mp3")
-    music.setVolume(0.5);
-
+function leaderboard() {
+  const list = el('runs');
+  list.replaceChildren();
+  if (!ranking.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'Finish a flight to set your first score!';
+    list.append(empty);
+  }
+  for (const result of ranking) {
+    const row = document.createElement('div');
+    row.className = 'row' + (result.run === run ? ' new' : '');
+    for (const value of ['#'+result.run,result.e,result.r,result.e+result.r]) {
+      const cell=document.createElement('span');
+      cell.textContent=value;
+      row.append(cell);
+    }
+    list.append(row);
+  }
+}
+function finish() {
+  endedAt = performance.now();
+  const [e,r] = players.map(p=>p.score);
+  ranking.push({run:++run,e,r});
+  ranking.sort((a,b)=>b.e+b.r-a.e-a.r || b.run-a.run);
+  ranking.length=Math.min(5,ranking.length);
+  try { localStorage.setItem(storageKey,JSON.stringify({run,ranking})); }
+  catch { sessionOnly(); }
+  leaderboard();
+  mode('over');
 }
 
-function setup()
-{
-    createCanvas(900, innerHeight)
-    
-    bird = {index: 0, dead: false, pos: createVector(width/3, height/2), vel: createVector(0, 0), acc: createVector(0, 0.05), radius: 35} // this is the RK4 bird
-    bird2 ={index: 1, dead: false, pos: createVector(width/3, height/2), vel: createVector(0, 0), acc: createVector(0, 0.05), radius: 35} 
-    
-    createNewPillars()
-
-    textFont(flappyFont);
-
-    // music.loop();
-    
+function tone(frequency, duration=.09) {
+  if (!sound || !window.AudioContext) return;
+  audio ??= new AudioContext();
+  const note = audio.createOscillator(), volume = audio.createGain();
+  note.type='triangle';
+  note.frequency.value=frequency;
+  volume.gain.setValueAtTime(.16,audio.currentTime);
+  volume.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
+  note.connect(volume).connect(audio.destination);
+  note.start();
+  note.stop(audio.currentTime+duration);
 }
-
-function draw()
-{
-    background("rgb(113,197,207)")
-
-    displayBackground()
-
-    pillars.forEach((pillar, x) => {
-        pillar.display()
-        pillar.x += cameraVel
-
-        if (pillar.x < -150) 
-        {
-            pillars.splice(x, 1)
-        } 
-    })
-
-    pillars.forEach((pillar, x) => {
-        
-
-        if (pillar.x == 550 && pillar.pos == "top") 
-        {
-            createNewPillars()
-            // pillars.push(new Pillar({x: 600, y: randY + 300, pos: "bottom"}))
-            // pillars.push(new Pillar({x: 600 , y: -randY, pos: "top"}))
-        }
-
-        if (bird.pos.x > pillar.x &&
-            bird.pos.x < pillar.x + pillarDimentions.width && 
-            bird.pos.y > pillar.y &&
-            bird.pos.y < pillar.y + 500) 
-        {
-            die(bird) 
-        }
-        if (bird2.pos.x > pillar.x &&
-            bird2.pos.x < pillar.x + pillarDimentions.width && 
-            bird2.pos.y > pillar.y &&
-            bird2.pos.y < pillar.y + 500) 
-        {
-            die(bird2) 
-        }
-    })
-
-    push()
-        fill("rgb(101,78,86)")
-        stroke(0)
-        strokeWeight(5)
-        rect(0,height - bird.radius,width,100)
-    pop()
-
-    displayBird(bird)
-    displayBird(bird2)
-
-    
-
-    if (!bird.dead) 
-    {
-        let k0 = bird.vel.y; 
-        let k1 = bird.vel.y + (1/2)*(k0); 
-        let k2 = bird.vel.y + (1/2)*(k1); 
-        let k3 = bird.vel.y + (k2); 
-        let k = createVector(0, (1/6)*(k0 + (2 * k1) + (2 * k2) + k3)); 
-
-        bird.acc.y += gravity;
-        bird.vel.add(bird.acc);
-        bird.pos.add(k);
-
-        // for (let i = 0; i < 4; i++) 
-        // {
-
-        //     let newGravity = gravity / 4;
-        //     bird.acc.y += (newGravity)
-
-        //     let newBirdAcc = createVector(0, bird.acc.y / 4); 
-        //     bird.vel.add(newBirdAcc)
-
-        //     let newBirdPos = createVector(0, bird.vel.y / 4); 
-        //     bird.pos.add(newBirdPos)
-        // }
+function syncMusic() {
+  el('music').setAttribute('aria-pressed',music);
+  if (!music || state==='paused' || document.hidden) track.pause();
+  else if (track.paused) track.play().catch(error=>{
+    if (error.name!=='AbortError') {
+      music=false;
+      el('music').setAttribute('aria-pressed',false);
     }
-    else
-    {
-        bird.pos.add(bird.vel)
-    }
-
-    if (!bird2.dead) 
-    {
-        
-        
-        bird2.acc.y += gravity; 
-        bird2.vel.add(bird2.acc); 
-        bird2.pos.add(bird2.vel); 
-    }
-    else
-    {
-        bird2.pos.add(bird2.vel)
-    }
-    
-
-    //bird.pos.y += rungeKutta(0, bird.pos.y, 0.1, 0.1)
-
-    if (bird.pos.y > height - 50) 
-    {
-        die(bird)
-    }
-    if (bird2.pos.y > height - 50) 
-    {
-        die(bird2)
-    }
-
-    
-
-    // console.log(bird.vel.y);
-
-    push()
-        textSize(80)
-        fill(255)
-        stroke(0)
-        strokeWeight(3)
-        text(Math.round(score), width/2, 100)
-    pop()
+  });
 }
-
-function displayBird(birdObject)
-{
-    push()
-        let y = birdObject.pos.y;
-        let x = birdObject.pos.x;
-        let radius = birdObject.radius
-        strokeWeight(2)
-
-        if (birdObject.index == 0) {
-            fill("#D99C2B")
-        }
-        else
-        {
-            fill("red")
-        }
-        stroke(0)
-        ellipseMode(CENTER);
-        ellipse(x, y, birdObject.radius, birdObject.radius)
-
-        x = birdObject.pos.x + (radius/4)
-        y = birdObject.pos.y - (radius/4)
-
-        fill(255)
-        ellipse(x, y, birdObject.radius / 1.5, birdObject.radius / 2)
-        fill(0)
-        ellipse(x, y, birdObject.radius / 8, birdObject.radius / 8)
-
-        // x = bird.pos.x
-        // y = bird.pos.y + (radius/3)
-
-        // fill("#E46519")
-        // ellipse(x, y, bird.radius, bird.radius / 4)
-
-        x = birdObject.pos.x - (radius/3)
-        y = birdObject.pos.y + (radius/3)
-
-        if (birdObject.vel.y < 0) 
-        {
-            fill("#EEF8E1")
-            ellipse(x, y, birdObject.radius/3, birdObject.radius / 1.5)
-        }
-        else
-        {
-            fill("#EEF8E1")
-            ellipse(x, y, birdObject.radius/1.5, birdObject.radius / 3)
-        }
-        
-
-        x = birdObject.pos.x + (radius/2)
-        y = birdObject.pos.y + (radius/4)
-
-        fill("#BF495E")
-        ellipse(x, y, birdObject.radius / 3, birdObject.radius / 3)
-    pop()
-    
+function mode(next) {
+  if(panel.getAttribute('aria-expanded')==='true') showStats(false);
+  state = next;
+  lastTime=performance.now();
+  const paused=state==='paused';
+  el('pause').disabled=state==='ready'||state==='over';
+  el('pause').firstChild.textContent=paused?'▶ Resume ':'Ⅱ Pause ';
+  el('prompt').hidden=state==='playing';
+  if (state!=='playing') {
+    const banner=context('banner');
+    banner.clearRect(0,0,360,56);
+    title(banner,paused?'PAUSED':state==='over'?'GAME OVER':'GET READY',6);
+    el('message').textContent=paused?'Flight on hold':state==='over'?
+      'Euler '+players[0].score+' · RK4 '+players[1].score+' · Total '+total():
+      'One tap flaps both birds';
+    el('start').textContent=paused?'▶ Resume':state==='over'?'▶ Fly again':'▶ Start flight';
+  }
+  syncMusic();
 }
-
-function displayBackground()
-{
-    push()
-        noStroke()
-        fill(255)
-        for (let x = 0; x < 15; x++) 
-        {
-            ellipse(100 * x, height - 40, 200, 200)
-            
-        }
-
-        fill("#D7E4CA")
-        stroke("#95BFB0")
-        strokeWeight(2)
-        for (let x = 0; x < 15; x++) 
-        {
-            rect(100 * x, height - 80, 30, 100)
-            rect(100 * x + 30, height - 70, 30, 100)
-            rect(100 * x - 25, height - 70, 30, 100)
-            rect(100 * x + 15, height - 100, 30, 100)
-            // rect(100 * x, height - 100, 30, 100)
-            // rect(100 * x, height - 100, 30, 100)
-            
-        }
-
-        noStroke()
-        fill("#63A668")
-        for (let x = 0; x < 15; x++) 
-        {
-            ellipse(100 * x, height - 10, 200, 100)
-        }
-    pop()
+function total() {return players[0].score+players[1].score;}
+function reset() {
+  players=[euler,rk4].map(step=>({step,y:246,v:0,alive:true,score:0}));
+  gates=[{x:640,y:234,gap:214}];
+  sparks=[];
+  distance=elapsed=accumulated=0;
+  speed=168;
+  historyPoints=[];
+  let sample=players.map(()=>({y:246,v:impulse}));
+  for(let i=0;i<=21;i++) {
+    historyPoints.push(sample.map(p=>p.y));
+    sample=sample.map((p,j)=>players[j].step(p));
+  }
+  mode('ready');
+  plot();
+  scores();
 }
-
-function createNewPillars()
-{
-    let newPillar2
-    let newPillar1
-
-    let randY = Math.round((Math.random() * -200)) - 00
-
-   // randY = -100
-
-    let randY1 = randY;
-    let randY2 = randY + 700;
-
-    
-    if (pillars.length != 0) 
-    {
-        newPillar2 = new Pillar({x: pillars[pillars.length - 1].x + 400, y: randY1, pos: "top"})
-        newPillar1 = new Pillar({x: pillars[pillars.length - 1].x + 400, y: randY2, pos: "bottom"})
-    }
-    else
-    {
-        newPillar1 = new Pillar({x: 600, y: randY1, pos: "top"})
-        newPillar2 = new Pillar({x: 600, y: randY2, pos: "bottom"})
-        console.log("first");
-    }
-
-    pillars.push(newPillar1)
-    pillars.push(newPillar2)  
-
-    // console.log(pillars);
+function flap() {
+  if (state==='paused') return mode('playing');
+  if (state==='over') {
+    if(performance.now()-endedAt<300) return;
+    reset();
+  }
+  if (state==='ready') {
+    historyPoints=[[246,246]];
+    mode('playing');
+  }
+  for (const p of players) if(p.alive) p.v=impulse;
+  tone(480);
 }
-
-
-
-
-
-
-
-
-
-
-
-function die(birdObject)
-{
-
-    // birdObject.vel = createVector(0, 2)
-    birdObject.dead = true
-
-    if (bird.dead && bird2.dead) 
-    {
-        cameraVel = 0;    
-    }
-    else if (bird.dead) 
-    {
-        bird.vel = createVector(cameraVel, 5);
-    }
-    else if (bird2.dead) 
-    {
-        bird2.vel = createVector(cameraVel, 5);
-    }
-
+function pause() {
+  if(state==='playing') mode('paused');
+  else if(state==='paused') mode('playing');
 }
-
-
-function mouseClicked() 
-{
-    if(!bird.dead)
-    {
-        if (bird.vel.y > 0) 
-        {
-            bird.vel = createVector(0, 0)
-        }
-        
-        bird.acc = createVector(0, -0.25)
-    }
-    
-
-    if(!bird2.dead)
-    {
-        if (bird2.vel.y > 0) 
-        {
-            bird2.vel = createVector(0, 0)
-        }
-        
-        bird2.acc = createVector(0, -0.25)
-    }
+function scores() {
+  players.forEach((p,i)=>{
+    const out=el(i?'rScore':'eScore');
+    out.textContent=(p.alive?'':'× ')+p.score;
+    out.title=(p.alive?'Gates cleared':'Out · gates cleared')+' '+p.score;
+  });
 }
-
-
-class Pillar
-{
-    constructor(props)
-    {
-        this.x = props.x;
-        this.y = props.y;
-        this.pos = props.pos;
-    }
-
-    display = function()
-    {
-        if (bird.pos.x == this.x || bird2.pos.x == this.x && this.x > 100 && this.x < width) 
-        {
-         score+=(1)    
-        }
-        let x1 = this.x + (pillarDimentions.width / 4) + 1;
-        let x2 = this.x + (5*pillarDimentions.width / 6);
-        let x3 = this.x + (3 * pillarDimentions.width / 4);
-        let x4 = this.x + (pillarDimentions.width / 10);
-        let x5 = this.x + (pillarDimentions.width / 3);
-        //let x6 = ;
-        push()
-            fill(pillarDimentions.color)
-            noStroke()
-            rect(this.x, this.y, pillarDimentions.width, 500)
-            
-            noStroke()
-            fill("#5F8C3F")
-            rect(x1, this.y, 3 * pillarDimentions.width / 4, 500)
-
-            fill("#42592A")
-            rect(x2, this.y, pillarDimentions.width / 6, 500)
-            rect(x3, this.y, pillarDimentions.width / 20, 500)
-
-            fill("#CED979")
-            rect(x4, this.y, pillarDimentions.width / 20, 500)
-
-            fill(pillarDimentions.color)
-            rect(x5, this.y, pillarDimentions.width / 20, 500)
-
-            stroke(0)
-            strokeWeight(5)
-            noFill()
-            rect(this.x, this.y, pillarDimentions.width, 500)
-
-            noStroke()
-            fill(pillarDimentions.color)   
-            if (this.pos == "top") 
-            {
-                rect(this.x - (pillarDimentions.width * 0.1), this.y + 450, pillarDimentions.width * 1.2, 50)
-                fill("#5F8C3F")
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 4) + 1, this.y + 450, (3 * pillarDimentions.width / 4) * 1.2, 50)
-
-                fill("#42592A")
-                rect(this.x - (pillarDimentions.width * 0.1) + (5*pillarDimentions.width / 6), this.y + 450, (pillarDimentions.width / 6) * 1.2, 50)
-                rect(this.x - (pillarDimentions.width * 0.1) + (3 * pillarDimentions.width / 4), this.y + 450, (pillarDimentions.width / 20) * 1.2, 50)
-
-                fill("#CED979")
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 10), this.y + 450, (pillarDimentions.width / 20) * 1.2, 50)
-
-                fill(pillarDimentions.color)
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 3), this.y + 450, (pillarDimentions.width / 20) * 1.2, 50)
-
-                stroke(0)
-                strokeWeight(5)
-                noFill()
-                rect(this.x - (pillarDimentions.width * 0.1), this.y + 450, pillarDimentions.width * 1.2, 50)
-            }
-            else
-            {
-                rect(this.x - (pillarDimentions.width * 0.1), this.y, pillarDimentions.width * 1.2, 50)
-
-
-                fill("#5F8C3F")
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 4) + 1, this.y, (3 * pillarDimentions.width / 4) * 1.2, 50)
-
-                fill("#42592A")
-                rect(this.x - (pillarDimentions.width * 0.1) + (5*pillarDimentions.width / 6), this.y, (pillarDimentions.width / 6) * 1.2, 50)
-                rect(this.x - (pillarDimentions.width * 0.1) + (3 * pillarDimentions.width / 4), this.y, (pillarDimentions.width / 20) * 1.2, 50)
-
-                fill("#CED979")
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 10), this.y, (pillarDimentions.width / 20) * 1.2, 50)
-
-                fill(pillarDimentions.color)
-                rect(this.x - (pillarDimentions.width * 0.1) + (pillarDimentions.width / 3), this.y, (pillarDimentions.width / 20) * 1.2, 50)
-                
-                stroke(0)
-                strokeWeight(5)
-                noFill()
-                rect(this.x - (pillarDimentions.width * 0.1), this.y, pillarDimentions.width * 1.2, 50)
-            }
-
-        pop()
-    }
+function plot() {
+  const ctx=context('plot');
+  ctx.clearRect(0,0,600,160);
+  for(let x=50;x<600;x+=50) box(ctx,x,0,2,160,'#ded9f2');
+  for(let y=40;y<160;y+=40) box(ctx,0,y,600,2,'#ded9f2');
+  const values=historyPoints.flat();
+  const min=Math.min(...values), range=Math.max(60,Math.max(...values)-min);
+  ['#e39000','#e53778'].forEach((color,i)=>{
+    ctx.strokeStyle=ctx.fillStyle=color;
+    ctx.lineWidth=6;
+    ctx.beginPath();
+    let x,y;
+    historyPoints.forEach((pair,n)=>{
+      x=12+n*576/Math.max(1,historyPoints.length-1);
+      y=12+(pair[i]-min)*136/range;
+      ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x,y,8,0,Math.PI*2);
+    ctx.fill();
+  });
+  const [a,b]=historyPoints.at(-1);
+  el('gap').textContent=Math.abs(a-b).toFixed(1)+' px apart';
+  el('period').textContent=state==='ready'?'Sample flap':players.every(p=>p.alive)?
+    'Last '+((historyPoints.length-1)*dt).toFixed(1)+' s':'At first crash';
 }
+function burst(y,color) {
+  for (let i=0;i<12;i++) {
+    sparks.push({x:playerX,y,vx:Math.cos(i*2)*4,vy:Math.sin(i*2)*4,life:15,color});
+  }
+}
+function tick() {
+  const travel=speed*dt;
+  elapsed+=dt;
+  distance+=travel;
+  for(const gate of gates) gate.x-=travel;
+  if(gates[0].x < -50-Math.max(0,cameraOffset())) gates.shift();
+  // Generate enough gates to cover the viewport, even on ultra-wide screens.
+  while(gates.at(-1).x < Math.max(540,sky.canvas.width-cameraOffset()+44)) {
+    const last=gates.at(-1);
+    const index=Math.round((last.x+distance-640)/340);
+    gates.push({x:last.x+340,y:Math.max(156,Math.min(344,last.y+Math.random()*200-100)),
+      gap:Math.max(158,214-4*index)});
+  }
+  sparks=sparks.filter(s=>--s.life>0);
+  for(const s of sparks) {s.x+=s.vx;s.y+=s.vy;s.vy+=.4;}
+  const together=players.every(p=>p.alive);
+  players.forEach((p,i)=>{
+    if(!p.alive) return;
+    Object.assign(p,p.step(p));
+    if(p.y<=16 || p.y>=476 || gates.some(g=>collision(playerX,p.y,g))) {
+      p.alive=false;
+      tone(115,.32);
+      burst(p.y,i?rose:gold);
+      scores();
+    } else if(gates.some(g=>g.x+60<playerX && g.x+60+travel>=playerX)) {
+      p.score++;
+      burst(p.y,i?rose:gold);
+      tone(i?990:780,.18);
+      scores();
+    }
+  });
+  if(together) {
+    historyPoints.push(players.map(p=>p.y));
+    if(historyPoints.length>61) historyPoints.shift();
+    plot();
+  }
+  speed=Math.min(234,168+Math.floor(distance/340)*3);
+  if(players.every(p=>!p.alive)) finish();
+}
+// Only move the camera on resize. World coordinates stay fixed for both solvers.
+function cameraOffset() {
+  return Math.round(sky.canvas.width*.19)-playerX;
+}
+if (window.ResizeObserver) {
+  new ResizeObserver(([entry])=>{
+    const {width,height}=entry.contentRect;
+    if(width && height) sky.canvas.width=Math.round(540*width/height);
+  }).observe(el('stage'));
+}
+function render(now) {
+  const width=sky.canvas.width;
+  const ready=state==='ready';
+  const offset=cameraOffset();
+  Art.landscape(sky,distance);
+  if(ready && width>=650) Art.gate(sky,{...gates[0],x:width*.81});
+  if(!ready) gates.forEach(g=>Art.gate(sky,{...g,x:g.x+offset}));
+  Art.floor(sky,distance);
+  for (const s of sparks) box(sky,s.x+offset,s.y,6,6,s.color);
+  for(const i of [1,0]) {
+    const p=players[i];
+    if(!p.alive) continue;
+    const t=ready?now/1000:elapsed;
+    const y=ready?246+(i?39:-39)+Math.sin(t*4+i)*5:p.y;
+    if(ready) {
+      for(let j=0;j<3;j++) box(sky,offset+54+j*11,y+j*13-13,52-j*8,5,'#fff');
+    } else if(players.every(b=>b.alive)) {
+      historyPoints.slice(-19,-1).reverse().forEach((pair,n)=>{
+        box(sky,offset+playerX-14-n*7,pair[i],6,5,i?rose:gold);
+      });
+    }
+    bird(sky,offset+playerX,y,ready && width>440?3:2,i,ready?Math.sin(t*10+i)>0:p.v<0);
+  }
+  if(state==='paused'||state==='over') box(sky,0,0,width,540,'#edeaffac');
+  const compact=width<530;
+  title(sky,String(total()),compact?4:7,'white',compact?48:width/2,24);
+  trophy(sky,width-(compact?116:135),22,compact?2:3);
+  const best=ranking[0];
+  title(sky,String(best?best.e+best.r:0),4,gold,width-50,26);
+}
+function frame(now) {
+  if(state==='playing') {
+    accumulated+=Math.max(0,Math.min(.1,(now-lastTime)/1000));
+    while(accumulated>=dt && state==='playing') {
+      accumulated-=dt;
+      tick();
+    }
+  }
+  lastTime=now;
+  render(now);
+  requestAnimationFrame(frame);
+}
+const panel=el('panel');
+function showStats(open) {
+  if(open && state==='playing') pause();
+  el('stats').classList.toggle('open',open);
+  panel.setAttribute('aria-expanded',open);
+  panel.textContent=open?'Close':'Stats';
+}
+panel.onclick=()=>showStats(panel.getAttribute('aria-expanded')!=='true');
+const fullscreen=el('fullscreen');
+fullscreen.hidden=!document.fullscreenEnabled;
+fullscreen.onclick=async ()=>{
+  try {
+    if(document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    fullscreen.title='Full screen unavailable';
+  }
+};
+document.addEventListener('fullscreenchange',()=>{
+  fullscreen.title=document.fullscreenElement?'Exit full screen':'Enter full screen';
+  fullscreen.setAttribute('aria-label',fullscreen.title);
+});
+el('sound').onclick=()=>{
+  sound=!sound;
+  el('sound').setAttribute('aria-pressed',sound);
+  tone(600);
+};
+el('music').onclick=()=>{music=!music; syncMusic();};
+el('start').onclick=el('flap').onclick=flap;
+el('sky').onpointerdown=e=>{if(e.isPrimary && e.button===0) flap();};
+el('prompt').onclick=e=>{if(!e.target.closest('button')) flap();};
+el('pause').onclick=pause;
+el('restart').onclick=reset;
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  if(panel.getAttribute('aria-expanded')==='true' && e.code==='Escape') {
+    showStats(false);
+    return;
+  }
+  const action={Space:flap,ArrowUp:flap,KeyP:pause,Escape:pause,KeyR:reset}[e.code];
+  if(action) {
+    e.preventDefault();
+    if(!e.repeat) action();
+  }
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden && state==='playing') pause();
+  else syncMusic();
+});
+leaderboard();
+reset();
+requestAnimationFrame(frame);
